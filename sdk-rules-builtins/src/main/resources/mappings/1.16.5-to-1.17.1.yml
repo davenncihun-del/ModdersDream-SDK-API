@@ -1,0 +1,19 @@
+sourceNamespace: MCP
+targetNamespace: MOJANG
+classes: {}
+packages:
+  net/minecraft/block: net/minecraft/world/level/block
+  net/minecraft/item: net/minecraft/world/item
+  net/minecraft/entity: net/minecraft/world/entity
+  net/minecraft/tileentity: net/minecraft/world/level/block/entity
+  net/minecraft/util/math: net/minecraft/core
+methods:
+  - from:
+      owner: net/minecraft/block/AbstractBlock$Properties
+      name: hardnessAndResistance
+      descriptor: "(FF)Lnet/minecraft/block/AbstractBlock$Properties;"
+    to:
+      owner: net/minecraft/world/level/block/state/BlockBehaviour$Properties
+      name: strength
+      descriptor: "(FF)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+fields: []

@@ -1,0 +1,38 @@
+sourceNamespace: MCP
+targetNamespace: SEARGE
+classes: {}
+packages: {}
+methods:
+  - from:
+      owner: net/minecraft/util/math/BlockPos
+      name: getX
+      descriptor: "()I"
+    to:
+      owner: net/minecraft/util/math/BlockPos
+      name: func_177958_n
+      descriptor: "()I"
+  - from:
+      owner: net/minecraft/util/math/BlockPos
+      name: getY
+      descriptor: "()I"
+    to:
+      owner: net/minecraft/util/math/BlockPos
+      name: func_177956_o
+      descriptor: "()I"
+  - from:
+      owner: net/minecraft/util/math/BlockPos
+      name: getZ
+      descriptor: "()I"
+    to:
+      owner: net/minecraft/util/math/BlockPos
+      name: func_177952_p
+      descriptor: "()I"
+fields:
+  - from:
+      owner: net/minecraft/init/Blocks
+      name: WOOL
+      descriptor: Lnet/minecraft/block/Block;
+    to:
+      owner: net/minecraft/init/Blocks
+      name: field_150325_L
+      descriptor: Lnet/minecraft/block/Block;

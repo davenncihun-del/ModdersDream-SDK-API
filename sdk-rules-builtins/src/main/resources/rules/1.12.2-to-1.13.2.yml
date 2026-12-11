@@ -1,0 +1,80 @@
+version:
+  from: "1.12.2"
+  to: "1.13.2"
+
+# AST-aware type renames use the configured Java namespace. EntityPlayer is mapped
+# to the common Yarn name here; use mapping review flags when targeting Mojang names.
+classRenames:
+  IBlockState: "BlockState"
+  EntityPlayer: "PlayerEntity"
+  EntityPlayerMP: "ServerPlayerEntity"
+  EntityPlayerSP: "ClientPlayerEntity"
+  CommandBase: "Commands"
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  3: 4
+
+# Resource text replacements are token-boundary-aware and never run over Java files.
+textReplacements:
+  - from: "minecraft:stone:0"
+    to: "minecraft:stone"
+  - from: "minecraft:dirt:0"
+    to: "minecraft:dirt"
+  - from: "minecraft:grass:0"
+    to: "minecraft:grass_block"
+  - from: "minecraft:planks:0"
+    to: "minecraft:oak_planks"
+  - from: "textures/blocks/"
+    to: "textures/block/"
+  - from: "textures/items/"
+    to: "textures/item/"
+  - from: "models/blocks/"
+    to: "models/block/"
+  - from: "models/items/"
+    to: "models/item/"
+assetMoves:
+  - from: "**/textures/blocks"
+    to: "**/textures/block"
+  - from: "**/textures/items"
+    to: "**/textures/item"
+  - from: "**/models/blocks"
+    to: "**/models/block"
+  - from: "**/models/items"
+    to: "**/models/item"
+  - from: "**/lang/en_us.lang"
+    to: "**/lang/en_us.json"
+    format: "properties-to-json"
+manualFlags:
+  - contains: "OreDictionary"
+    todo: "Replace OreDictionary usage with data pack tags."
+    confidence: 0.25
+  - contains: "CommandBase"
+    todo: "Review command registration and migrate to Brigadier."
+    confidence: 0.3
+  - contains: "getMetadata"
+    todo: "Map legacy metadata values to flattened block or item identifiers; verify every metadata value."
+    confidence: 0.25
+  - contains: "getMetaFromState"
+    todo: "Remove metadata-based state conversion and map each state to a flattened identifier."
+    confidence: 0.25
+  - contains: "damageDropped"
+    todo: "Replace metadata-derived drops with explicit flattened block or item identifiers."
+    confidence: 0.25
+  - contains: "getStateFromMeta"
+    todo: "Replace metadata decoding with explicit block-state property serialization."
+    confidence: 0.25
+  - contains: "PlayerEntity"
+    todo: "Verify this Yarn-style class rename against the configured Mojang, Intermediary, or Parchment mapping namespace."
+    confidence: 0.45
+  - contains: "writeToNBT"
+    todo: "Review custom TileEntity NBT serialization and migrate it to the modern BlockEntity save/load API."
+    confidence: 0.3
+  - contains: "readFromNBT"
+    todo: "Review custom TileEntity NBT deserialization and migrate it to the modern BlockEntity save/load API."
+    confidence: 0.3
+  - contains: "TileEntity"
+    todo: "Review custom TileEntity registration and migrate it to the modern BlockEntity API."
+    confidence: 0.35

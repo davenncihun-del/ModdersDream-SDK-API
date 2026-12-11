@@ -1,0 +1,16 @@
+version:
+  from: "1.13.2"
+  to: "1.16.5"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  4: 6
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "net.minecraft"
+    todo: "Review Minecraft package names and mappings for this version range."
+    confidence: 0.2

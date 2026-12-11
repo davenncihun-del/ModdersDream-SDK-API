@@ -1,0 +1,16 @@
+version:
+  from: "1.19.2"
+  to: "1.19.4"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  10: 13
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "Component"
+    todo: "Review chat API changes introduced in this version hop."
+    confidence: 0.3

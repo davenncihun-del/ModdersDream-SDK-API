@@ -1,0 +1,12 @@
+version:
+  from: "1.20.4"
+  to: "1.21"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "getOrCreateTag"
+    todo: "Migrate ItemStack NBT access to an appropriate DataComponentType."
+    confidence: 0.35

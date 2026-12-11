@@ -1,0 +1,19 @@
+version:
+  from: "1.16.5"
+  to: "1.17.1"
+classRenames:
+  GlStateManager: "RenderSystem"
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  6: 7
+textReplacements:
+  - from: "net.minecraft.client.renderer.RenderSystem"
+    to: "com.mojang.blaze3d.systems.RenderSystem"
+assetMoves: []
+manualFlags:
+  - contains: "RenderSystem"
+    todo: "Review rendering calls and shader pipeline changes; GlStateManager replacements are not always equivalent."
+    confidence: 0.4

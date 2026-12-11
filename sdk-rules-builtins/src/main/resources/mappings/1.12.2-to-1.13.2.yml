@@ -1,0 +1,62 @@
+sourceNamespace: MCP
+targetNamespace: YARN
+classes:
+  net/minecraft/block/state/IBlockState: net/minecraft/block/BlockState
+  net/minecraft/entity/player/EntityPlayer: net/minecraft/entity/player/PlayerEntity
+  net/minecraft/entity/player/EntityPlayerMP: net/minecraft/server/network/ServerPlayerEntity
+  net/minecraft/entity/player/EntityPlayerSP: net/minecraft/client/network/ClientPlayerEntity
+  net/minecraft/tileentity/TileEntity: net/minecraft/block/entity/BlockEntity
+  net/minecraft/init/Blocks: net/minecraft/block/Blocks
+  net/minecraft/init/Items: net/minecraft/item/Items
+packages:
+  net/minecraft/tileentity: net/minecraft/block/entity
+methods:
+  - from:
+      owner: net/minecraft/block/Block
+      name: getMetaFromState
+      descriptor: "(Lnet/minecraft/block/state/IBlockState;)I"
+    to:
+      owner: net/minecraft/block/Block
+      name: getMetaFromState
+      descriptor: "(Lnet/minecraft/block/BlockState;)I"
+fields:
+  - from:
+      owner: net/minecraft/init/Blocks
+      name: WOOL
+      descriptor: Lnet/minecraft/block/Block;
+    to:
+      owner: net/minecraft/block/Blocks
+      name: WHITE_WOOL
+      descriptor: Lnet/minecraft/block/Block;
+  - from:
+      owner: net/minecraft/init/Blocks
+      name: PLANKS
+      descriptor: Lnet/minecraft/block/Block;
+    to:
+      owner: net/minecraft/block/Blocks
+      name: OAK_PLANKS
+      descriptor: Lnet/minecraft/block/Block;
+  - from:
+      owner: net/minecraft/init/Blocks
+      name: LOG
+      descriptor: Lnet/minecraft/block/Block;
+    to:
+      owner: net/minecraft/block/Blocks
+      name: OAK_LOG
+      descriptor: Lnet/minecraft/block/Block;
+  - from:
+      owner: net/minecraft/init/Items
+      name: DYE
+      descriptor: Lnet/minecraft/item/Item;
+    to:
+      owner: net/minecraft/item/Items
+      name: INK_SAC
+      descriptor: Lnet/minecraft/item/Item;
+  - from:
+      owner: net/minecraft/init/Items
+      name: SKULL
+      descriptor: Lnet/minecraft/item/Item;
+    to:
+      owner: net/minecraft/item/Items
+      name: SKELETON_SKULL
+      descriptor: Lnet/minecraft/item/Item;

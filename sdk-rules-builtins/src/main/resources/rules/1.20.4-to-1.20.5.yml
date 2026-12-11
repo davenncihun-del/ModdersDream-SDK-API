@@ -1,0 +1,13 @@
+version:
+  from: "1.20.4"
+  to: "1.20.5"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  22: 41
+textReplacements: []
+assetMoves: []
+manualFlags: []

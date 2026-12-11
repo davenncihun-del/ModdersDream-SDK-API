@@ -1,0 +1,21 @@
+version:
+  from: "1.18.2"
+  to: "1.19.2"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  9: 10
+textReplacements:
+  - from: "java.util.Random"
+    to: "net.minecraft.util.RandomSource"
+assetMoves: []
+manualFlags:
+  - contains: "Component"
+    todo: "Review chat component and signed-chat API changes."
+    confidence: 0.35
+  - contains: "BuiltInRegistries"
+    todo: "Review built-in registry access and registry bootstrap patterns."
+    confidence: 0.35

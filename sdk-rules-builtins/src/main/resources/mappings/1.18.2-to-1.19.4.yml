@@ -1,0 +1,24 @@
+sourceNamespace: YARN
+targetNamespace: MOJANG
+classes:
+  java/util/Random: net/minecraft/util/RandomSource
+  net/minecraft/core/Registry: net/minecraft/core/registries/BuiltInRegistries
+packages: {}
+methods:
+  - from:
+      owner: net/minecraft/network/chat/TextComponent
+      name: <init>
+      descriptor: "(Ljava/lang/String;)V"
+    to:
+      owner: net/minecraft/network/chat/Component
+      name: literal
+      descriptor: "(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;"
+  - from:
+      owner: net/minecraft/network/chat/TranslatableComponent
+      name: <init>
+      descriptor: "(Ljava/lang/String;[Ljava/lang/Object;)V"
+    to:
+      owner: net/minecraft/network/chat/Component
+      name: translatable
+      descriptor: "(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"
+fields: []

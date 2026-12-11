@@ -1,0 +1,16 @@
+version:
+  from: "1.20.1"
+  to: "1.20.5"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  15: 41
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "getTag"
+    todo: "Migrate ItemStack NBT data to DataComponents.CUSTOM_DATA; use DAMAGE, CUSTOM_NAME, LORE, UNBREAKABLE, or ENCHANTMENTS for their standard semantics."
+    confidence: 0.35

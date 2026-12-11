@@ -1,0 +1,15 @@
+sourceNamespace: YARN
+targetNamespace: MOJANG
+classes:
+  net/minecraft/resources/ResourceLocation: net/minecraft/resources/ResourceLocation
+packages: {}
+methods:
+  - from:
+      owner: net/minecraft/resources/ResourceLocation
+      name: of
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+    to:
+      owner: net/minecraft/resources/ResourceLocation
+      name: fromNamespaceAndPath
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+fields: []

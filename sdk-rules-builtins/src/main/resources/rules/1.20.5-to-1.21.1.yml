@@ -1,0 +1,22 @@
+version:
+  from: "1.20.5"
+  to: "1.21.1"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings:
+  tags/items: tags/item
+  recipes: recipe
+  loot_tables: loot_table
+packFormatMappings:
+  41: 48
+textReplacements:
+  - from: "tags/items/"
+    to: "tags/item/"
+  - from: "recipes/"
+    to: "recipe/"
+  - from: "loot_tables/"
+    to: "loot_table/"
+assetMoves: []
+manualFlags: []

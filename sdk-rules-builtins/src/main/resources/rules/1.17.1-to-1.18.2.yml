@@ -1,0 +1,16 @@
+version:
+  from: "1.17.1"
+  to: "1.18.2"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  7: 9
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "WorldGen"
+    todo: "Review world-generation and registry bootstrap changes."
+    confidence: 0.25

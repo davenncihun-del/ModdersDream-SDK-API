@@ -1,0 +1,16 @@
+version:
+  from: "1.19.4"
+  to: "1.20.1"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  13: 15
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "ResourceLocation"
+    todo: "Review ResourceLocation constructors and migrate to parse/fromNamespaceAndPath factories."
+    confidence: 0.4
