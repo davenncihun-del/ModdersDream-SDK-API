@@ -37,6 +37,10 @@ public final class MigrationGraph {
 
     public List<StateHop> findPath(State from, State to) {
         if (from.equals(to)) {
+            if (!edges.containsKey(from)) {
+                throw new IllegalArgumentException("Unknown migration state: " + from
+                    + ". Add a version/namespace hop with the SDK mapping data.");
+            }
             return List.of();
         }
         Map<State, State> parent = new LinkedHashMap<>();

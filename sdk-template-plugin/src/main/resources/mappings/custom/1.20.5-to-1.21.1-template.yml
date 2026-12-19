@@ -1,0 +1,16 @@
+sourceNamespace: YARN
+targetNamespace: MOJANG
+priority: 150
+classes:
+  com/example/template/LegacyHelper: com/example/template/ModernHelper
+packages: {}
+methods:
+  - from:
+      owner: com/example/template/LegacyHelper
+      name: oldCall
+      descriptor: "()V"
+    to:
+      owner: com/example/template/ModernHelper
+      name: newCall
+      descriptor: "()V"
+fields: []

@@ -1,0 +1,26 @@
+version:
+  from: "1.21.4"
+  to: "1.21.5"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  61: 71
+  46: 55
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "ArmorItem"
+    todo: "Review ArmorItem usage: 1.21.5 removed ArmorItem in favor of Item.Properties.humanoidArmor(...) and DataComponents.EQUIPPABLE."
+    confidence: 0.4
+  - contains: "SwordItem"
+    todo: "Review SwordItem usage: 1.21.5 removed SwordItem in favor of Item.Properties.sword(...) and DataComponents.WEAPON."
+    confidence: 0.4
+  - contains: "CompoundTag"
+    todo: "Review CompoundTag getters: 1.21.5 changed getInt/getString/getCompound/getList to return Optional or require explicit defaults."
+    confidence: 0.4
+  - contains: "AttributeModifier"
+    todo: "Review item/entity component and AttributeModifier changes introduced in 1.21.5."
+    confidence: 0.35

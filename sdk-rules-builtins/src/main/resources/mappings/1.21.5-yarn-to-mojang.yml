@@ -1,0 +1,45 @@
+sourceNamespace: YARN
+targetNamespace: MOJANG
+classes:
+  net/minecraft/util/Identifier: net/minecraft/resources/ResourceLocation
+  net/minecraft/text/Text: net/minecraft/network/chat/Component
+  net/minecraft/text/MutableText: net/minecraft/network/chat/MutableComponent
+  net/minecraft/util/math/BlockPos: net/minecraft/core/BlockPos
+  net/minecraft/world/World: net/minecraft/world/level/Level
+  net/minecraft/server/world/ServerWorld: net/minecraft/server/level/ServerLevel
+  net/minecraft/item/ItemStack: net/minecraft/world/item/ItemStack
+  net/minecraft/item/Item: net/minecraft/world/item/Item
+  net/minecraft/block/Block: net/minecraft/world/level/block/Block
+  net/minecraft/block/BlockState: net/minecraft/world/level/block/state/BlockState
+  net/minecraft/block/entity/BlockEntity: net/minecraft/world/level/block/entity/BlockEntity
+  net/minecraft/entity/player/PlayerEntity: net/minecraft/world/entity/player/Player
+  net/minecraft/server/network/ServerPlayerEntity: net/minecraft/server/level/ServerPlayer
+  net/minecraft/registry/Registries: net/minecraft/core/registries/BuiltInRegistries
+  net/minecraft/component/DataComponentTypes: net/minecraft/core/component/DataComponents
+packages: {}
+methods:
+  - from:
+      owner: net/minecraft/util/Identifier
+      name: of
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/util/Identifier;"
+    to:
+      owner: net/minecraft/resources/ResourceLocation
+      name: fromNamespaceAndPath
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+  - from:
+      owner: net/minecraft/util/Identifier
+      name: of
+      descriptor: "(Ljava/lang/String;)Lnet/minecraft/util/Identifier;"
+    to:
+      owner: net/minecraft/resources/ResourceLocation
+      name: parse
+      descriptor: "(Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+  - from:
+      owner: net/minecraft/text/Text
+      name: translatable
+      descriptor: "(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/text/MutableText;"
+    to:
+      owner: net/minecraft/network/chat/Component
+      name: translatable
+      descriptor: "(Ljava/lang/String;[Ljava/lang/Object;)Lnet/minecraft/network/chat/MutableComponent;"
+fields: []

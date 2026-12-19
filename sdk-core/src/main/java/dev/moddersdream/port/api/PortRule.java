@@ -12,4 +12,7 @@ public @interface PortRule {
     String to();
     String id() default "";
     String description() default "";
+    int priority() default 100;
+    String sourceNamespace() default "";
+    String targetNamespace() default "";
 }

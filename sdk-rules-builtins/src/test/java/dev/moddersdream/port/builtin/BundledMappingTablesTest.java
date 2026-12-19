@@ -124,6 +124,37 @@ class BundledMappingTablesTest {
             downgradeProject.resolve("data/example/tags/items/ingots.json")));
     }
 
+    @Test
+    void mapsModernYarnMojangAnd1214To1215PackFormatsBidirectionally() throws Exception {
+        SymbolMappingTable modern = load("mappings/1.21.1-yarn-to-mojang.yml");
+        assertEquals("net/minecraft/resources/ResourceLocation",
+            modern.mapClass("net/minecraft/util/Identifier",
+                MappingNamespace.YARN, MappingNamespace.MOJANG).orElseThrow());
+        assertEquals("net/minecraft/world/World",
+            modern.mapClass("net/minecraft/world/level/Level",
+                MappingNamespace.MOJANG, MappingNamespace.YARN).orElseThrow());
+        assertEquals("fromNamespaceAndPath",
+            modern.mapMethodByOwnerAndArity("net/minecraft/util/Identifier", "of", 2,
+                MappingNamespace.YARN, MappingNamespace.MOJANG).orElseThrow().name());
+        assertEquals("parse",
+            modern.mapMethodByOwnerAndArity("net/minecraft/util/Identifier", "of", 1,
+                MappingNamespace.YARN, MappingNamespace.MOJANG).orElseThrow().name());
+        assertEquals("of",
+            modern.mapMethodByOwnerAndArity("net/minecraft/resources/ResourceLocation", "fromNamespaceAndPath", 2,
+                MappingNamespace.MOJANG, MappingNamespace.YARN).orElseThrow().name());
+
+        var loader = new DeclarativeRuleLoader();
+        var to1214 = loader.loadResource(getClass().getClassLoader(), "1.21.1", "1.21.4");
+        assertNotNull(to1214);
+        assertEquals(61, to1214.packFormatMappings.get(48));
+        assertEquals(46, to1214.packFormatMappings.get(34));
+
+        var to1215 = loader.loadResource(getClass().getClassLoader(), "1.21.4", "1.21.5");
+        assertNotNull(to1215);
+        assertEquals(71, to1215.packFormatMappings.get(61));
+        assertEquals(55, to1215.packFormatMappings.get(46));
+    }
+
     private static SymbolMappingTable load(String resource) throws Exception {
         try (InputStream input = BundledMappingTablesTest.class.getClassLoader()
                 .getResourceAsStream(resource)) {

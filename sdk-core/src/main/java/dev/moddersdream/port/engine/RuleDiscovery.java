@@ -7,13 +7,18 @@ import io.github.classgraph.ClassGraph;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public final class RuleDiscovery {
-    private static final java.util.regex.Pattern MAPPING_PATH = java.util.regex.Pattern.compile(
-        "^mappings/(\\d+\\.\\d+(?:\\.\\d+)?)-to-(\\d+\\.\\d+(?:\\.\\d+)?)\\.yml$");
+    private static final Pattern MAPPING_PATH = Pattern.compile(
+        "^mappings/(?:.+/)?(\\d+\\.\\d+(?:\\.\\d+)?)-to-(\\d+\\.\\d+(?:\\.\\d+)?)(?:-[^/]+)?\\.(?:ya?ml|tsrg|tiny)$");
+    private static final Pattern NAMESPACE_MAPPING_PATH = Pattern.compile(
+        "^mappings/(?:.+/)?(\\d+\\.\\d+(?:\\.\\d+)?)-([a-zA-Z]+)-to-([a-zA-Z]+)(?:-[^/]+)?\\.(?:ya?ml|tsrg|tiny)$");
+    private static final List<String> MAPPING_EXTENSIONS = List.of("yml", "yaml", "tsrg", "tiny");
 
     private final ClassLoader classLoader;
     private final DeclarativeRuleLoader yamlLoader = new DeclarativeRuleLoader();
@@ -42,16 +47,37 @@ public final class RuleDiscovery {
                     var constructor = type.getDeclaredConstructor();
                     constructor.setAccessible(true);
                     PortingRule rule = (PortingRule) constructor.newInstance();
+                    MappingNamespace sourceNs = annotation.sourceNamespace().isBlank()
+                        ? null : MappingNamespace.parse(annotation.sourceNamespace()).canonical();
+                    MappingNamespace targetNs = annotation.targetNamespace().isBlank()
+                        ? null : MappingNamespace.parse(annotation.targetNamespace()).canonical();
                     rules.add(new DiscoveredRule(annotation.from(), annotation.to(),
-                        annotation.id().isBlank() ? type.getName() : annotation.id(), rule));
+                        annotation.id().isBlank() ? type.getName() : annotation.id(), rule,
+                        annotation.priority(), sourceNs, targetNs));
                 } catch (ReflectiveOperationException e) {
                     throw new IOException("Annotated rule needs an accessible no-argument constructor: "
                         + type.getName(), e);
                 }
             }
         }
-        return rules.stream().sorted(Comparator.comparing(DiscoveredRule::from)
-            .thenComparing(DiscoveredRule::to).thenComparing(DiscoveredRule::id)).toList();
+        return rules.stream()
+            .sorted(Comparator.comparing(DiscoveredRule::from)
+                .thenComparing(DiscoveredRule::to)
+                .thenComparing(Comparator.comparingInt(DiscoveredRule::priority).reversed())
+                .thenComparing(DiscoveredRule::id))
+            .toList();
+    }
+
+    public List<DiscoveredRule> discover(MappingNamespace sourceNamespace,
+                                         MappingNamespace targetNamespace) throws IOException {
+        MappingNamespace normalizedSource = sourceNamespace == null ? null : sourceNamespace.canonical();
+        MappingNamespace normalizedTarget = targetNamespace == null ? null : targetNamespace.canonical();
+        return discover().stream()
+            .filter(rule -> (normalizedSource == null || rule.sourceNamespace() == null
+                    || rule.sourceNamespace().canonical() == normalizedSource)
+                && (normalizedTarget == null || rule.targetNamespace() == null
+                    || rule.targetNamespace().canonical() == normalizedTarget))
+            .toList();
     }
 
     public DiscoveredRule discoverDeclarative(String from, String to) throws IOException {
@@ -90,25 +116,95 @@ public final class RuleDiscovery {
     public List<DiscoveredMapping> discoverMappingTables() throws IOException {
         List<DiscoveredMapping> mappings = new ArrayList<>();
         try (var scan = new ClassGraph().overrideClassLoaders(classLoader).scan()) {
-            for (var resource : scan.getResourcesWithExtension("yml")) {
-                var match = MAPPING_PATH.matcher(resource.getPath());
-                if (!match.matches()) {
-                    continue;
-                }
-                try (InputStream input = resource.open()) {
-                    mappings.add(new DiscoveredMapping(match.group(1), match.group(2),
-                        SymbolMappingTable.load(input, resource.getPath())));
-                } catch (IOException e) {
-                    throw new IOException("Could not load bundled symbol mapping table "
-                        + resource.getPath(), e);
+            for (String extension : MAPPING_EXTENSIONS) {
+                for (var resource : scan.getResourcesWithExtension(extension)) {
+                    var match = MAPPING_PATH.matcher(resource.getPath());
+                    if (!match.matches()) {
+                        continue;
+                    }
+                    try (InputStream input = resource.open()) {
+                        String content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                        int priority = SymbolMappingTable.readPriority(content);
+                        mappings.add(new DiscoveredMapping(match.group(1), match.group(2),
+                            SymbolMappingTable.load(content, resource.getPath()),
+                            priority, resource.getPath()));
+                    } catch (IOException e) {
+                        throw new IOException("Could not load bundled symbol mapping table "
+                            + resource.getPath(), e);
+                    }
                 }
             }
         }
-        return mappings.stream().sorted(Comparator.comparing(DiscoveredMapping::from)
-            .thenComparing(DiscoveredMapping::to)).toList();
+        return mappings.stream()
+            .sorted(Comparator.comparing(DiscoveredMapping::from)
+                .thenComparing(DiscoveredMapping::to)
+                .thenComparing(Comparator.comparingInt(DiscoveredMapping::priority).reversed())
+                .thenComparing(DiscoveredMapping::resourcePath))
+            .toList();
     }
 
-    public record DiscoveredRule(String from, String to, String id, PortingRule rule) { }
+    public List<DiscoveredMapping> discoverMappingTables(MappingNamespace sourceNamespace,
+                                                       MappingNamespace targetNamespace)
+            throws IOException {
+        MappingNamespace normalizedSource = sourceNamespace == null ? null : sourceNamespace.canonical();
+        MappingNamespace normalizedTarget = targetNamespace == null ? null : targetNamespace.canonical();
+        return discoverMappingTables().stream()
+            .filter(mapping -> matchesNamespaces(mapping.table(), normalizedSource, normalizedTarget))
+            .toList();
+    }
 
-    public record DiscoveredMapping(String from, String to, SymbolMappingTable table) { }
+    public List<DiscoveredMapping> discoverNamespaceMappingTables(String version) throws IOException {
+        List<DiscoveredMapping> mappings = new ArrayList<>();
+        try (var scan = new ClassGraph().overrideClassLoaders(classLoader).scan()) {
+            for (String extension : MAPPING_EXTENSIONS) {
+                for (var resource : scan.getResourcesWithExtension(extension)) {
+                    var match = NAMESPACE_MAPPING_PATH.matcher(resource.getPath());
+                    if (!match.matches() || !match.group(1).equals(version)) {
+                        continue;
+                    }
+                    try (InputStream input = resource.open()) {
+                        String content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                        int priority = SymbolMappingTable.readPriority(content);
+                        mappings.add(new DiscoveredMapping(version, version,
+                            SymbolMappingTable.load(content, resource.getPath()),
+                            priority, resource.getPath()));
+                    } catch (IOException e) {
+                        throw new IOException("Could not load namespace symbol mapping table "
+                            + resource.getPath(), e);
+                    }
+                }
+            }
+        }
+        return mappings.stream()
+            .sorted(Comparator.comparingInt(DiscoveredMapping::priority).reversed()
+                .thenComparing(DiscoveredMapping::resourcePath))
+            .toList();
+    }
+
+    private static boolean matchesNamespaces(SymbolMappingTable table,
+                                             MappingNamespace source,
+                                             MappingNamespace target) {
+        MappingNamespace tableSource = table.sourceNamespace().canonical();
+        MappingNamespace tableTarget = table.targetNamespace().canonical();
+        boolean forward = (source == null || tableSource == source)
+            && (target == null || tableTarget == target);
+        boolean reverse = (source == null || tableTarget == source)
+            && (target == null || tableSource == target);
+        return forward || reverse;
+    }
+
+    public record DiscoveredRule(String from, String to, String id, PortingRule rule,
+                                 int priority, MappingNamespace sourceNamespace,
+                                 MappingNamespace targetNamespace) {
+        public DiscoveredRule(String from, String to, String id, PortingRule rule) {
+            this(from, to, id, rule, 100, null, null);
+        }
+    }
+
+    public record DiscoveredMapping(String from, String to, SymbolMappingTable table,
+                                    int priority, String resourcePath) {
+        public DiscoveredMapping(String from, String to, SymbolMappingTable table) {
+            this(from, to, table, 100, "");
+        }
+    }
 }

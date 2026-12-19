@@ -37,8 +37,11 @@ tasks.register<JavaExec>("port") {
         val cliArgs = mutableListOf<String>()
         providers.gradleProperty("from").orNull?.let { cliArgs.addAll(listOf("--from", it)) }
         providers.gradleProperty("to").orNull?.let { cliArgs.addAll(listOf("--to", it)) }
+        providers.gradleProperty("fromNamespace").orNull?.let { cliArgs.addAll(listOf("--from-namespace", it)) }
+        providers.gradleProperty("toNamespace").orNull?.let { cliArgs.addAll(listOf("--to-namespace", it)) }
         providers.gradleProperty("projectPath").orNull?.let { cliArgs.addAll(listOf("--project", it)) }
         providers.gradleProperty("output").orNull?.let { cliArgs.addAll(listOf("--output", it)) }
+        if (providers.gradleProperty("dryRun").orNull == "true") cliArgs.add("--dry-run")
         if (providers.gradleProperty("apply").orNull == "true") cliArgs.add("--apply")
         if (providers.gradleProperty("help").orNull == "true") cliArgs.add("--help")
         args = cliArgs
@@ -56,7 +59,9 @@ tasks.register<Zip>("packageCleanSource") {
             "gradle/**",
             "gradlew*",
             "settings.gradle*",
-            "build.gradle*",
+            "**/build.gradle*",
+            "gradle.properties",
+            "porting.yml",
             "README*",
             ".gitignore"
         )
@@ -97,9 +102,12 @@ tasks.register("createPortModule") {
             version:
               from: "$from"
               to: "$to"
-            classRenames: []
-            methodRenames: []
-            identifierRenames: []
+            classRenames: {}
+            methodRenames: {}
+            identifierRenames: {}
+            jsonKeyMappings: {}
+            resourcePathMappings: {}
+            packFormatMappings: {}
             textReplacements: []
             assetMoves: []
             manualFlags: []

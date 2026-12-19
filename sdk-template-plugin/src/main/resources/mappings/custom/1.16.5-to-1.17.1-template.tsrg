@@ -1,0 +1,4 @@
+# priority: 140
+tsrg2 mcp mojang
+com/example/template/LegacyTsrgHelper com/example/template/ModernTsrgHelper
+	legacyTick ()V modernTick

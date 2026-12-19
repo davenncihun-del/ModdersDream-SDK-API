@@ -8,16 +8,16 @@ if [[ "${1-}" == "port" ]]; then
     shift
     while (($#)); do
         case "$1" in
-            --from) GRADLE_ARGS+=("-Pfrom=$2"); shift 2 ;;
-            --to) GRADLE_ARGS+=("-Pto=$2"); shift 2 ;;
-            --project) GRADLE_ARGS+=("-PprojectPath=$2"); shift 2 ;;
-            --output) GRADLE_ARGS+=("-Poutput=$2"); shift 2 ;;
-            --mapping-provider) GRADLE_ARGS+=("-PmappingProvider=$2"); shift 2 ;;
-            --mapping-url) GRADLE_ARGS+=("-PmappingUrl=$2"); shift 2 ;;
+            --from) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-Pfrom=$2"); shift 2 ;;
+            --to) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-Pto=$2"); shift 2 ;;
+            --from-namespace) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-PfromNamespace=$2"); shift 2 ;;
+            --to-namespace) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-PtoNamespace=$2"); shift 2 ;;
+            --project) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-PprojectPath=$2"); shift 2 ;;
+            --output) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-Poutput=$2"); shift 2 ;;
             --apply) GRADLE_ARGS+=("-Papply=true"); shift ;;
-            --fetch-mappings) GRADLE_ARGS+=("-PfetchMappings=true"); shift ;;
             --help|-h) GRADLE_ARGS+=("-Phelp=true"); shift ;;
-            --dry-run) shift ;;
+            --dry-run) GRADLE_ARGS+=("-PdryRun=true"); shift ;;
+            -P*|--info|--debug|--stacktrace|--no-daemon|--rerun-tasks|--quiet|-q) GRADLE_ARGS+=("$1"); shift ;;
             *) echo "Unknown port option: $1" >&2; exit 2 ;;
         esac
     done
@@ -26,8 +26,9 @@ elif [[ "${1-}" == "createPortModule" ]]; then
     shift
     while (($#)); do
         case "$1" in
-            --from) GRADLE_ARGS+=("-Pfrom=$2"); shift 2 ;;
-            --to) GRADLE_ARGS+=("-Pto=$2"); shift 2 ;;
+            --from) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-Pfrom=$2"); shift 2 ;;
+            --to) [[ $# -ge 2 ]] || { echo "Missing value for $1" >&2; exit 2; }; GRADLE_ARGS+=("-Pto=$2"); shift 2 ;;
+            -P*|--info|--debug|--stacktrace|--no-daemon|--rerun-tasks|--quiet|-q) GRADLE_ARGS+=("$1"); shift ;;
             *) echo "Unknown createPortModule option: $1" >&2; exit 2 ;;
         esac
     done

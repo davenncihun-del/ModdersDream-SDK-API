@@ -1,0 +1,26 @@
+version:
+  from: "1.21.1"
+  to: "1.21.4"
+classRenames: {}
+methodRenames: {}
+identifierRenames: {}
+jsonKeyMappings: {}
+resourcePathMappings: {}
+packFormatMappings:
+  48: 61
+  34: 46
+textReplacements: []
+assetMoves: []
+manualFlags:
+  - contains: "Item.Properties"
+    todo: "Review Item.Properties registration: 1.21.2+ requires setId(ResourceKey<Item>) before constructing Item instances."
+    confidence: 0.4
+  - contains: "BlockBehaviour.Properties"
+    todo: "Review BlockBehaviour.Properties registration: 1.21.2+ requires setId(ResourceKey<Block>) before constructing Block instances."
+    confidence: 0.4
+  - contains: "BakedModel"
+    todo: "Review item model definitions: 1.21.4 introduces assets/<namespace>/items/<id>.json item model definitions replacing legacy item model overrides."
+    confidence: 0.35
+  - contains: "RecipeManager"
+    todo: "Review RecipeManager and recipe display synchronization changes introduced in 1.21.2-1.21.4."
+    confidence: 0.35

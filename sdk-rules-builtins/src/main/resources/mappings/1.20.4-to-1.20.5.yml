@@ -1,0 +1,71 @@
+sourceNamespace: YARN
+targetNamespace: MOJANG
+classes:
+  net/minecraft/resources/ResourceLocation: net/minecraft/resources/ResourceLocation
+packages: {}
+methods:
+  - from:
+      owner: net/minecraft/resources/ResourceLocation
+      name: <init>
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)V"
+    to:
+      owner: net/minecraft/resources/ResourceLocation
+      name: fromNamespaceAndPath
+      descriptor: "(Ljava/lang/String;Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+  - from:
+      owner: net/minecraft/resources/ResourceLocation
+      name: <init>
+      descriptor: "(Ljava/lang/String;)V"
+    to:
+      owner: net/minecraft/resources/ResourceLocation
+      name: parse
+      descriptor: "(Ljava/lang/String;)Lnet/minecraft/resources/ResourceLocation;"
+fields:
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: damage
+      descriptor: I
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: DAMAGE
+      descriptor: Lnet/minecraft/core/component/DataComponentType;
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: customName
+      descriptor: Lnet/minecraft/network/chat/Component;
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: CUSTOM_NAME
+      descriptor: Lnet/minecraft/core/component/DataComponentType;
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: lore
+      descriptor: Lnet/minecraft/world/item/component/ItemLore;
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: LORE
+      descriptor: Lnet/minecraft/core/component/DataComponentType;
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: unbreakable
+      descriptor: Lnet/minecraft/world/item/component/Unbreakable;
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: UNBREAKABLE
+      descriptor: Lnet/minecraft/core/component/DataComponentType;
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: enchantments
+      descriptor: Lnet/minecraft/world/item/component/ItemEnchantments;
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: ENCHANTMENTS
+      descriptor: Lnet/minecraft/core/component/DataComponentType;
+  - from:
+      owner: net/minecraft/world/item/ItemStack
+      name: customData
+      descriptor: Lnet/minecraft/world/item/component/CustomData;
+    to:
+      owner: net/minecraft/core/component/DataComponents
+      name: CUSTOM_DATA
+      descriptor: Lnet/minecraft/core/component/DataComponentType;

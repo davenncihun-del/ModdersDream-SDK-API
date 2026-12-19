@@ -113,11 +113,25 @@ public final class SymbolMappingTable {
             return Optional.empty();
         }
         String normalizedOwner = normalizeClass(owner);
+        Optional<MethodSymbol> exact = findMethodByOwnerAndName(
+            normalizedOwner, name, descriptor, direction.forward, false);
+        if (exact.isPresent() || normalizedOwner.contains("/")) {
+            return exact;
+        }
+        return findMethodByOwnerAndName(normalizedOwner, name, descriptor, direction.forward, true);
+    }
+
+    private Optional<MethodSymbol> findMethodByOwnerAndName(String normalizedOwner, String name,
+                                                            String descriptor, boolean forward,
+                                                            boolean matchSimpleOwner) {
         MethodSymbol result = null;
         for (Map.Entry<MethodSymbol, MethodSymbol> entry : methods.entrySet()) {
-            MethodSymbol source = direction.forward ? entry.getKey() : entry.getValue();
-            MethodSymbol target = direction.forward ? entry.getValue() : entry.getKey();
-            if (!source.owner().equals(normalizedOwner) || !source.name().equals(name)
+            MethodSymbol source = forward ? entry.getKey() : entry.getValue();
+            MethodSymbol target = forward ? entry.getValue() : entry.getKey();
+            boolean ownerMatches = matchSimpleOwner
+                ? simpleName(source.owner()).equals(normalizedOwner)
+                : source.owner().equals(normalizedOwner);
+            if (!ownerMatches || !source.name().equals(name)
                     || (descriptor != null && !descriptor.equals(source.descriptor()))) {
                 continue;
             }
@@ -127,6 +141,66 @@ public final class SymbolMappingTable {
             result = target;
         }
         return Optional.ofNullable(result);
+    }
+
+    public Optional<MethodSymbol> mapMethodByOwnerAndArity(String owner, String name,
+                                                            int argumentCount,
+                                                            MappingNamespace from,
+                                                            MappingNamespace to) {
+        Direction direction = direction(from, to);
+        if (direction == null || argumentCount < 0) {
+            return Optional.empty();
+        }
+        String normalizedOwner = normalizeClass(owner);
+        Optional<MethodSymbol> exact = findMethodByOwnerAndArity(
+            normalizedOwner, name, argumentCount, direction.forward, false);
+        if (exact.isPresent() || normalizedOwner.contains("/")) {
+            return exact;
+        }
+        return findMethodByOwnerAndArity(normalizedOwner, name, argumentCount, direction.forward, true);
+    }
+
+    private Optional<MethodSymbol> findMethodByOwnerAndArity(String normalizedOwner, String name,
+                                                             int argumentCount, boolean forward,
+                                                             boolean matchSimpleOwner) {
+        MethodSymbol exactResult = null;
+        boolean ambiguousExact = false;
+        MethodSymbol varargsResult = null;
+        boolean ambiguousVarargs = false;
+        for (Map.Entry<MethodSymbol, MethodSymbol> entry : methods.entrySet()) {
+            MethodSymbol source = forward ? entry.getKey() : entry.getValue();
+            MethodSymbol target = forward ? entry.getValue() : entry.getKey();
+            boolean ownerMatches = matchSimpleOwner
+                ? simpleName(source.owner()).equals(normalizedOwner)
+                : source.owner().equals(normalizedOwner);
+            if (!ownerMatches || !source.name().equals(name)) {
+                continue;
+            }
+            DescriptorArity arity = parseDescriptorArity(source.descriptor());
+            if (arity == null) {
+                continue;
+            }
+            if (argumentCount == arity.parameterCount()) {
+                if (exactResult != null && !exactResult.equals(target)) {
+                    ambiguousExact = true;
+                } else {
+                    exactResult = target;
+                }
+            } else if (arity.lastParameterArray() && argumentCount >= arity.parameterCount() - 1) {
+                if (varargsResult != null && !varargsResult.equals(target)) {
+                    ambiguousVarargs = true;
+                } else {
+                    varargsResult = target;
+                }
+            }
+        }
+        if (exactResult != null) {
+            return ambiguousExact ? Optional.empty() : Optional.of(exactResult);
+        }
+        if (varargsResult != null && !ambiguousVarargs) {
+            return Optional.of(varargsResult);
+        }
+        return Optional.empty();
     }
 
     public Optional<FieldSymbol> mapField(FieldSymbol symbol,
@@ -149,11 +223,25 @@ public final class SymbolMappingTable {
             return Optional.empty();
         }
         String normalizedOwner = normalizeClass(owner);
+        Optional<FieldSymbol> exact = findFieldByOwnerAndName(
+            normalizedOwner, name, descriptor, direction.forward, false);
+        if (exact.isPresent() || normalizedOwner.contains("/")) {
+            return exact;
+        }
+        return findFieldByOwnerAndName(normalizedOwner, name, descriptor, direction.forward, true);
+    }
+
+    private Optional<FieldSymbol> findFieldByOwnerAndName(String normalizedOwner, String name,
+                                                          String descriptor, boolean forward,
+                                                          boolean matchSimpleOwner) {
         FieldSymbol result = null;
         for (Map.Entry<FieldSymbol, FieldSymbol> entry : fields.entrySet()) {
-            FieldSymbol source = direction.forward ? entry.getKey() : entry.getValue();
-            FieldSymbol target = direction.forward ? entry.getValue() : entry.getKey();
-            if (!source.owner().equals(normalizedOwner) || !source.name().equals(name)
+            FieldSymbol source = forward ? entry.getKey() : entry.getValue();
+            FieldSymbol target = forward ? entry.getValue() : entry.getKey();
+            boolean ownerMatches = matchSimpleOwner
+                ? simpleName(source.owner()).equals(normalizedOwner)
+                : source.owner().equals(normalizedOwner);
+            if (!ownerMatches || !source.name().equals(name)
                     || (descriptor != null && !descriptor.equals(source.descriptor()))) {
                 continue;
             }
@@ -184,6 +272,43 @@ public final class SymbolMappingTable {
         Objects.requireNonNull(input, "input");
         return load(new String(input.readAllBytes(), StandardCharsets.UTF_8), sourceName,
             sourceNamespace, targetNamespace);
+    }
+
+    public static SymbolMappingTable load(String content, String sourceName) throws IOException {
+        return load(content, sourceName, null, null);
+    }
+
+    public static int readPriority(String content) {
+        if (content == null || content.isBlank()) {
+            return 100;
+        }
+        for (String line : content.split("\\R")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("#")) {
+                var matcher = java.util.regex.Pattern.compile(
+                    "^#\\s*priority\\s*:\\s*(-?\\d+)\\s*$").matcher(trimmed);
+                if (matcher.matches()) {
+                    return Integer.parseInt(matcher.group(1));
+                }
+            } else if (!trimmed.isEmpty()) {
+                break;
+            }
+        }
+        String firstLine = content.lines().map(String::trim)
+            .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+            .findFirst().orElse("");
+        if (!firstLine.startsWith("tiny\t") && !firstLine.startsWith("v1\t")
+                && !firstLine.startsWith("tsrg2") && !isTsrgRows(content)) {
+            try {
+                JsonNode root = YAML.readTree(content);
+                if (root != null && root.path("priority").isInt()) {
+                    return root.path("priority").asInt();
+                }
+            } catch (IOException ignored) {
+                return 100;
+            }
+        }
+        return 100;
     }
 
     private static SymbolMappingTable load(String content, String sourceName,
@@ -278,6 +403,9 @@ public final class SymbolMappingTable {
 
     private static SymbolMappingTable loadYaml(JsonNode root, MappingNamespace sourceOverride,
                                                 MappingNamespace targetOverride) throws IOException {
+        if (root == null || root.isMissingNode() || !root.isObject()) {
+            throw new IOException("Mapping YAML must be a mapping object");
+        }
         MappingNamespace source = sourceOverride == null
             ? namespace(root, "sourceNamespace", "fromNamespace", "from")
             : sourceOverride;
@@ -291,33 +419,49 @@ public final class SymbolMappingTable {
         JsonNode methodRows = root.path("methods");
         if (methodRows.isArray()) {
             for (JsonNode row : methodRows) {
+                if (!row.isObject()) {
+                    throw new IOException("Method mapping entry must be an object");
+                }
                 JsonNode from = row.path("from");
                 JsonNode to = row.path("to");
                 MethodSymbol sourceMethod = from.isObject()
-                    ? method(from) : new MethodSymbol(text(row, "owner"), text(row, "name"),
-                        text(row, "descriptor"));
+                    ? method(from) : new MethodSymbol(
+                        requireText(row, "owner", "method"),
+                        requireText(row, "name", "method"),
+                        requireText(row, "descriptor", "method"));
                 MethodSymbol targetMethod = to.isObject()
-                    ? method(to) : new MethodSymbol(text(row, "targetOwner", sourceMethod.owner()),
-                        text(row, "targetName"), text(row, "targetDescriptor",
-                            sourceMethod.descriptor()));
+                    ? method(to) : new MethodSymbol(
+                        text(row, "targetOwner", sourceMethod.owner()),
+                        requireText(row, "targetName", "method"),
+                        text(row, "targetDescriptor", sourceMethod.descriptor()));
                 builder.addMethodMapping(sourceMethod, targetMethod);
             }
+        } else if (!methodRows.isMissingNode() && !methodRows.isNull()) {
+            throw new IOException("Mapping 'methods' must be an array");
         }
 
         JsonNode fieldRows = root.path("fields");
         if (fieldRows.isArray()) {
             for (JsonNode row : fieldRows) {
+                if (!row.isObject()) {
+                    throw new IOException("Field mapping entry must be an object");
+                }
                 JsonNode from = row.path("from");
                 JsonNode to = row.path("to");
                 FieldSymbol sourceField = from.isObject()
-                    ? field(from) : new FieldSymbol(text(row, "owner"), text(row, "name"),
+                    ? field(from) : new FieldSymbol(
+                        requireText(row, "owner", "field"),
+                        requireText(row, "name", "field"),
                         text(row, "descriptor", ""));
                 FieldSymbol targetField = to.isObject()
-                    ? field(to) : new FieldSymbol(text(row, "targetOwner", sourceField.owner()),
-                        text(row, "targetName"), text(row, "targetDescriptor",
-                            sourceField.descriptor()));
+                    ? field(to) : new FieldSymbol(
+                        text(row, "targetOwner", sourceField.owner()),
+                        requireText(row, "targetName", "field"),
+                        text(row, "targetDescriptor", sourceField.descriptor()));
                 builder.addFieldMapping(sourceField, targetField);
             }
+        } else if (!fieldRows.isMissingNode() && !fieldRows.isNull()) {
+            throw new IOException("Mapping 'fields' must be an array");
         }
         return builder.build();
     }
@@ -325,13 +469,23 @@ public final class SymbolMappingTable {
     private static void readMappings(JsonNode node, StringMappingConsumer consumer)
             throws IOException {
         if (node.isObject()) {
-            node.fields().forEachRemaining(entry -> consumer.accept(entry.getKey(),
-                entry.getValue().asText()));
+            var fields = node.fields();
+            while (fields.hasNext()) {
+                var entry = fields.next();
+                if (!entry.getValue().isTextual()) {
+                    throw new IOException("Mapping value for '" + entry.getKey() + "' must be a string");
+                }
+                consumer.accept(entry.getKey(), entry.getValue().asText());
+            }
             return;
         }
         if (node.isArray()) {
             for (JsonNode row : node) {
-                consumer.accept(text(row, "from"), text(row, "to"));
+                if (!row.isObject()) {
+                    throw new IOException("Mapping array entry must be an object");
+                }
+                consumer.accept(requireText(row, "from", "mapping"),
+                    requireText(row, "to", "mapping"));
             }
             return;
         }
@@ -340,13 +494,17 @@ public final class SymbolMappingTable {
         }
     }
 
-    private static MethodSymbol method(JsonNode node) {
-        return new MethodSymbol(text(node, "owner"), text(node, "name"),
-            text(node, "descriptor"));
+    private static MethodSymbol method(JsonNode node) throws IOException {
+        return new MethodSymbol(
+            requireText(node, "owner", "method"),
+            requireText(node, "name", "method"),
+            requireText(node, "descriptor", "method"));
     }
 
-    private static FieldSymbol field(JsonNode node) {
-        return new FieldSymbol(text(node, "owner"), text(node, "name"),
+    private static FieldSymbol field(JsonNode node) throws IOException {
+        return new FieldSymbol(
+            requireText(node, "owner", "field"),
+            requireText(node, "name", "field"),
             text(node, "descriptor", ""));
     }
 
@@ -363,8 +521,12 @@ public final class SymbolMappingTable {
         throw new IOException("Mapping YAML must declare sourceNamespace and targetNamespace");
     }
 
-    private static String text(JsonNode node, String key) {
-        return text(node, key, null);
+    private static String requireText(JsonNode node, String key, String kind) throws IOException {
+        JsonNode value = node.path(key);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            throw new IOException("Missing or invalid '" + key + "' in " + kind + " mapping entry");
+        }
+        return value.asText();
     }
 
     private static String text(JsonNode node, String key, String fallback) {
@@ -383,7 +545,9 @@ public final class SymbolMappingTable {
     private static SymbolMappingTable loadTsrg(String content, MappingNamespace sourceOverride,
                                                 MappingNamespace targetOverride) throws IOException {
         String[] lines = content.split("\\R", -1);
-        String[] header = lines.length > 0 ? lines[0].trim().split("\\s+") : new String[0];
+        int headerIndex = firstContentLineIndex(lines);
+        String[] header = headerIndex >= 0
+            ? lines[headerIndex].trim().split("\\s+") : new String[0];
         List<String> namespaceNames = new ArrayList<>();
         if (header.length > 0 && header[0].equals("tsrg2")) {
             namespaceNames.addAll(List.of(header).subList(1, header.length));
@@ -400,24 +564,47 @@ public final class SymbolMappingTable {
         int sourceIndex = namespaceIndex(namespaceNames, source, 0);
         int targetIndex = namespaceIndex(namespaceNames, target, 1);
         Builder builder = builder(source, target);
+        Map<String, String> ns0ToSource = new LinkedHashMap<>();
+        Map<String, String> ns0ToTarget = new LinkedHashMap<>();
+        for (String line : lines) {
+            if (line.isBlank() || line.trim().startsWith("#") || line.trim().startsWith("tsrg2")) {
+                continue;
+            }
+            if (!Character.isWhitespace(line.charAt(0))) {
+                String[] columns = line.trim().split("\\s+");
+                int expected = namespaceNames.isEmpty() ? 2 : namespaceNames.size();
+                if (columns.length < expected || sourceIndex >= columns.length
+                        || targetIndex >= columns.length) {
+                    continue;
+                }
+                String ns0Owner = normalizeClass(columns[0]);
+                String sourceOwner = columns[sourceIndex];
+                String targetOwner = columns[targetIndex];
+                ns0ToSource.put(ns0Owner, normalizeClass(sourceOwner));
+                ns0ToTarget.put(ns0Owner, normalizeClass(targetOwner));
+                builder.addClassMapping(sourceOwner, targetOwner);
+            }
+        }
         String sourceOwner = null;
         String targetOwner = null;
         for (String line : lines) {
-            if (line.isBlank() || line.trim().startsWith("#") || line.startsWith("tsrg2")) {
+            if (line.isBlank() || line.trim().startsWith("#") || line.trim().startsWith("tsrg2")) {
                 continue;
             }
             String[] columns = line.trim().split("\\s+");
             if (!Character.isWhitespace(line.charAt(0))) {
                 int expected = namespaceNames.isEmpty() ? 2 : namespaceNames.size();
-                if (columns.length < expected) {
+                if (columns.length < expected || sourceIndex >= columns.length
+                        || targetIndex >= columns.length) {
+                    sourceOwner = null;
+                    targetOwner = null;
                     continue;
                 }
                 sourceOwner = columns[sourceIndex];
                 targetOwner = columns[targetIndex];
-                builder.addClassMapping(sourceOwner, targetOwner);
                 continue;
             }
-            if (sourceOwner == null || columns.length < 2) {
+            if (sourceOwner == null || columns.length < 2 || isTsrgParameterLine(line, columns)) {
                 continue;
             }
             int descriptorIndex = -1;
@@ -443,23 +630,38 @@ public final class SymbolMappingTable {
             }
             String sourceName = memberNames.get(memberSourceIndex);
             String targetName = memberNames.get(memberTargetIndex);
+            String sourceDescriptor = descriptor.isEmpty() ? ""
+                : remapDescriptor(descriptor, ns0ToSource);
+            String targetDescriptor = descriptor.isEmpty() ? ""
+                : remapDescriptor(descriptor, ns0ToTarget);
             if (descriptor.startsWith("(")) {
                 builder.addMethodMapping(
-                    new MethodSymbol(sourceOwner, sourceName, descriptor),
-                    new MethodSymbol(targetOwner, targetName, descriptor));
+                    new MethodSymbol(sourceOwner, sourceName, sourceDescriptor),
+                    new MethodSymbol(targetOwner, targetName, targetDescriptor));
             } else {
                 builder.addFieldMapping(
-                    new FieldSymbol(sourceOwner, sourceName, descriptor),
-                    new FieldSymbol(targetOwner, targetName, descriptor));
+                    new FieldSymbol(sourceOwner, sourceName, sourceDescriptor),
+                    new FieldSymbol(targetOwner, targetName, targetDescriptor));
             }
         }
         return builder.build();
     }
 
+    private static boolean isTsrgParameterLine(String line, String[] columns) {
+        if (line.startsWith("\t\t")) {
+            return true;
+        }
+        return columns.length >= 2 && columns[0].matches("\\d+");
+    }
+
     private static SymbolMappingTable loadTiny(String content, MappingNamespace sourceOverride,
                                                 MappingNamespace targetOverride) throws IOException {
         String[] lines = content.split("\\R", -1);
-        String[] header = lines[0].split("\\t");
+        int headerIndex = firstContentLineIndex(lines);
+        if (headerIndex < 0) {
+            throw new IOException("Unsupported Tiny mapping header");
+        }
+        String[] header = lines[headerIndex].split("\\t");
         boolean tinyV2 = header.length >= 5 && header[0].equals("tiny") && header[1].equals("2");
         List<String> namespaces = new ArrayList<>();
         if (tinyV2) {
@@ -476,10 +678,39 @@ public final class SymbolMappingTable {
         int sourceIndex = namespaceIndex(namespaces, source, 0);
         int targetIndex = namespaceIndex(namespaces, target, 1);
         Builder builder = builder(source, target);
+        Map<String, String> ns0ToSource = new LinkedHashMap<>();
+        Map<String, String> ns0ToTarget = new LinkedHashMap<>();
+
+        for (int lineNumber = headerIndex + 1; lineNumber < lines.length; lineNumber++) {
+            String line = lines[lineNumber];
+            if (line.isBlank() || line.startsWith("#")) {
+                continue;
+            }
+            String[] columns = line.split("\\t", -1);
+            if (tinyV2 && columns[0].equals("c")
+                    && 1 + sourceIndex < columns.length && 1 + targetIndex < columns.length) {
+                String sourceOwner = columns[1 + sourceIndex];
+                String targetOwner = columns[1 + targetIndex];
+                if (!sourceOwner.isBlank() && !targetOwner.isBlank()) {
+                    ns0ToSource.put(normalizeClass(columns[1]), normalizeClass(sourceOwner));
+                    ns0ToTarget.put(normalizeClass(columns[1]), normalizeClass(targetOwner));
+                    builder.addClassMapping(sourceOwner, targetOwner);
+                }
+            } else if (!tinyV2 && columns[0].equals("CLASS")
+                    && 1 + sourceIndex < columns.length && 1 + targetIndex < columns.length) {
+                String sourceOwner = columns[1 + sourceIndex];
+                String targetOwner = columns[1 + targetIndex];
+                if (!sourceOwner.isBlank() && !targetOwner.isBlank()) {
+                    ns0ToSource.put(normalizeClass(columns[1]), normalizeClass(sourceOwner));
+                    ns0ToTarget.put(normalizeClass(columns[1]), normalizeClass(targetOwner));
+                    builder.addClassMapping(sourceOwner, targetOwner);
+                }
+            }
+        }
+
         String sourceOwner = null;
         String targetOwner = null;
-
-        for (int lineNumber = 1; lineNumber < lines.length; lineNumber++) {
+        for (int lineNumber = headerIndex + 1; lineNumber < lines.length; lineNumber++) {
             String line = lines[lineNumber];
             if (line.isBlank() || line.startsWith("#")) {
                 continue;
@@ -487,48 +718,89 @@ public final class SymbolMappingTable {
             String[] columns = line.split("\\t", -1);
             if (tinyV2) {
                 if (columns[0].equals("c")) {
-                    sourceOwner = columns[1 + sourceIndex];
-                    targetOwner = columns[1 + targetIndex];
-                    builder.addClassMapping(sourceOwner, targetOwner);
-                } else if (columns[0].isEmpty() && columns.length >= 4
+                    if (1 + sourceIndex < columns.length && 1 + targetIndex < columns.length
+                            && !columns[1 + sourceIndex].isBlank()
+                            && !columns[1 + targetIndex].isBlank()) {
+                        sourceOwner = columns[1 + sourceIndex];
+                        targetOwner = columns[1 + targetIndex];
+                    } else {
+                        sourceOwner = null;
+                        targetOwner = null;
+                    }
+                } else if (columns[0].isEmpty() && columns.length >= 5
                         && (columns[1].equals("m") || columns[1].equals("f"))
-                        && sourceOwner != null) {
+                        && sourceOwner != null && targetOwner != null
+                        && 3 + sourceIndex < columns.length && 3 + targetIndex < columns.length) {
                     String descriptor = columns[2];
                     String sourceName = columns[3 + sourceIndex];
                     String targetName = columns[3 + targetIndex];
+                    if (sourceName.isBlank() || targetName.isBlank()) {
+                        continue;
+                    }
+                    String sourceDescriptor = remapDescriptor(descriptor, ns0ToSource);
+                    String targetDescriptor = remapDescriptor(descriptor, ns0ToTarget);
                     if (columns[1].equals("m")) {
-                        builder.addMethodMapping(new MethodSymbol(sourceOwner, sourceName, descriptor),
-                            new MethodSymbol(targetOwner, targetName, descriptor));
+                        builder.addMethodMapping(
+                            new MethodSymbol(sourceOwner, sourceName, sourceDescriptor),
+                            new MethodSymbol(targetOwner, targetName, targetDescriptor));
                     } else {
-                        builder.addFieldMapping(new FieldSymbol(sourceOwner, sourceName, descriptor),
-                            new FieldSymbol(targetOwner, targetName, descriptor));
+                        builder.addFieldMapping(
+                            new FieldSymbol(sourceOwner, sourceName, sourceDescriptor),
+                            new FieldSymbol(targetOwner, targetName, targetDescriptor));
                     }
                 }
-            } else if (columns[0].equals("CLASS")) {
-                sourceOwner = columns[1 + sourceIndex];
-                targetOwner = columns[1 + targetIndex];
-                builder.addClassMapping(sourceOwner, targetOwner);
             } else if ((columns[0].equals("METHOD") || columns[0].equals("FIELD"))
-                    && columns.length >= 5) {
-                String owner = columns[1];
-                String descriptor = columns[3];
-                String[] memberNames = {columns[2], columns[4]};
-                String sourceName = memberNames[sourceIndex];
-                String targetName = memberNames[targetIndex];
-                String mappedOwner = builder.classes.get(normalizeClass(owner));
-                if (mappedOwner == null) {
-                    mappedOwner = owner;
+                    && columns.length >= 5
+                    && 3 + sourceIndex < columns.length && 3 + targetIndex < columns.length) {
+                String ns0Owner = normalizeClass(columns[1]);
+                String descriptor = columns[2];
+                String sourceName = columns[3 + sourceIndex];
+                String targetName = columns[3 + targetIndex];
+                if (sourceName.isBlank() || targetName.isBlank()) {
+                    continue;
                 }
+                String resolvedSourceOwner = ns0ToSource.getOrDefault(ns0Owner, ns0Owner);
+                String resolvedTargetOwner = ns0ToTarget.getOrDefault(ns0Owner, ns0Owner);
+                String sourceDescriptor = remapDescriptor(descriptor, ns0ToSource);
+                String targetDescriptor = remapDescriptor(descriptor, ns0ToTarget);
                 if (columns[0].equals("METHOD")) {
-                    builder.addMethodMapping(new MethodSymbol(owner, sourceName, descriptor),
-                        new MethodSymbol(mappedOwner, targetName, descriptor));
+                    builder.addMethodMapping(
+                        new MethodSymbol(resolvedSourceOwner, sourceName, sourceDescriptor),
+                        new MethodSymbol(resolvedTargetOwner, targetName, targetDescriptor));
                 } else {
-                    builder.addFieldMapping(new FieldSymbol(owner, sourceName, descriptor),
-                        new FieldSymbol(mappedOwner, targetName, descriptor));
+                    builder.addFieldMapping(
+                        new FieldSymbol(resolvedSourceOwner, sourceName, sourceDescriptor),
+                        new FieldSymbol(resolvedTargetOwner, targetName, targetDescriptor));
                 }
             }
         }
         return builder.build();
+    }
+
+    private static String remapDescriptor(String descriptor, Map<String, String> classMappings) {
+        if (descriptor == null || descriptor.isEmpty() || classMappings.isEmpty()) {
+            return descriptor;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("L([^;]+);").matcher(descriptor);
+        StringBuilder mapped = new StringBuilder();
+        while (matcher.find()) {
+            String internalName = normalizeClass(matcher.group(1));
+            String replacement = classMappings.getOrDefault(internalName, internalName);
+            matcher.appendReplacement(mapped,
+                java.util.regex.Matcher.quoteReplacement("L" + replacement + ";"));
+        }
+        matcher.appendTail(mapped);
+        return mapped.toString();
+    }
+
+    private static int firstContentLineIndex(String[] lines) {
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = lines[i].trim();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static boolean isFieldDescriptor(String value) {
@@ -623,11 +895,8 @@ public final class SymbolMappingTable {
             ensureReverseUnique(classes, "class");
             ensureReverseUnique(methods, "method");
             ensureReverseUnique(fields, "field");
+            ensureReverseUnique(packages, "package");
             return new SymbolMappingTable(this);
-        }
-
-        private void addClassMappingFromLoader(String from, String to) {
-            addClassMapping(from, to);
         }
 
         private static <T> void ensureReverseUnique(Map<T, T> mappings, String kind) {
@@ -640,11 +909,45 @@ public final class SymbolMappingTable {
                 }
             }
         }
-
-        private void addPackageMappingFromLoader(String from, String to) {
-            addPackageMapping(from, to);
-        }
     }
+
+    private static DescriptorArity parseDescriptorArity(String descriptor) {
+        if (descriptor == null || !descriptor.startsWith("(")) {
+            return null;
+        }
+        int close = descriptor.indexOf(')');
+        if (close < 1) {
+            return null;
+        }
+        int count = 0;
+        boolean lastArray = false;
+        int index = 1;
+        while (index < close) {
+            boolean isArray = false;
+            while (index < close && descriptor.charAt(index) == '[') {
+                isArray = true;
+                index++;
+            }
+            if (index >= close) {
+                return null;
+            }
+            char c = descriptor.charAt(index);
+            if (c == 'L') {
+                int semi = descriptor.indexOf(';', index);
+                if (semi < 0 || semi >= close) {
+                    return null;
+                }
+                index = semi + 1;
+            } else {
+                index++;
+            }
+            count++;
+            lastArray = isArray;
+        }
+        return new DescriptorArity(count, lastArray);
+    }
+
+    private record DescriptorArity(int parameterCount, boolean lastParameterArray) { }
 
     private record Direction(boolean forward) { }
 

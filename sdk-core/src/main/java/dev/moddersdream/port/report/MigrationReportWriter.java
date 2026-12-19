@@ -36,8 +36,9 @@ public final class MigrationReportWriter {
             Files.writeString(outputFile, change.getValue(), StandardCharsets.UTF_8);
             List<String> oldLines = lines(original);
             List<String> newLines = lines(change.getValue());
+            String relativePatchPath = relative.toString().replace('\\', '/');
             var diff = UnifiedDiffUtils.generateUnifiedDiff(
-                originalPath.toString(), outputFile.toString(), oldLines,
+                "a/" + relativePatchPath, "b/" + relativePatchPath, oldLines,
                 com.github.difflib.DiffUtils.diff(oldLines, newLines), 3);
             Path patchFile = patches.resolve(relative.toString() + ".patch").normalize();
             Files.createDirectories(patchFile.getParent());
@@ -56,7 +57,9 @@ public final class MigrationReportWriter {
                     && !containsBinary(asset.getValue())) {
                 List<String> oldLines = lines(Files.readString(oldPath, StandardCharsets.UTF_8));
                 List<String> newLines = lines(new String(asset.getValue(), StandardCharsets.UTF_8));
-                var diff = UnifiedDiffUtils.generateUnifiedDiff(oldPath.toString(), outputFile.toString(),
+                String relativePatchPath = relative.toString().replace('\\', '/');
+                var diff = UnifiedDiffUtils.generateUnifiedDiff(
+                    "a/" + relativePatchPath, "b/" + relativePatchPath,
                     oldLines, com.github.difflib.DiffUtils.diff(oldLines, newLines), 3);
                 Files.write(patchFile, diff, StandardCharsets.UTF_8);
             } else {
@@ -72,7 +75,8 @@ public final class MigrationReportWriter {
             Files.createDirectories(patchFile.getParent());
             if (Files.isRegularFile(deleted) && !containsBinary(Files.readAllBytes(deleted))) {
                 List<String> oldLines = lines(Files.readString(deleted, StandardCharsets.UTF_8));
-                var diff = UnifiedDiffUtils.generateUnifiedDiff(deleted.toString(), "", oldLines,
+                String relativePatchPath = relative.toString().replace('\\', '/');
+                var diff = UnifiedDiffUtils.generateUnifiedDiff("a/" + relativePatchPath, "/dev/null", oldLines,
                     com.github.difflib.DiffUtils.diff(oldLines, List.of()), 3);
                 Files.write(patchFile, diff, StandardCharsets.UTF_8);
             } else {
@@ -87,7 +91,12 @@ public final class MigrationReportWriter {
 
     private static void copyProject(DefaultMigrationContext context, Path output) throws IOException {
         try (var paths = Files.walk(context.projectRoot())) {
-            for (Path source : paths.filter(Files::isRegularFile).toList()) {
+            for (Path source : paths.filter(path -> !Files.isSymbolicLink(path))
+                    .filter(Files::isRegularFile)
+                    .toList()) {
+                if (!source.toRealPath().startsWith(context.projectRoot())) {
+                    continue;
+                }
                 Path relative = context.projectRoot().relativize(source);
                 if (excluded(relative) || source.toAbsolutePath().normalize()
                         .startsWith(output.toAbsolutePath().normalize())) {
@@ -143,7 +152,8 @@ public final class MigrationReportWriter {
             """);
         html.append("<h1>Minecraft migration: ").append(escape(context.fromVersion()))
             .append(" → ").append(escape(context.toVersion())).append("</h1>");
-        html.append("<p>").append(context.proposedChanges().size()).append(" proposed file changes; ")
+        int totalChanged = totalChangedFiles(context);
+        html.append("<p>").append(totalChanged).append(" proposed file changes; ")
             .append(context.todos().size()).append(" manual review item(s).</p>");
         html.append("<h2>Applied changes</h2><table><thead><tr><th>Rule</th><th>Location</th>")
             .append("<th>Summary</th><th>Confidence</th></tr></thead><tbody>");
@@ -182,7 +192,7 @@ public final class MigrationReportWriter {
         StringBuilder markdown = new StringBuilder("# Migration report\n\n");
         markdown.append("**From:** `").append(context.fromVersion()).append("`  \n")
             .append("**To:** `").append(context.toVersion()).append("`  \n")
-            .append("**Proposed files:** ").append(context.proposedChanges().size())
+            .append("**Proposed files:** ").append(totalChangedFiles(context))
             .append("  \n**Manual review items:** ").append(context.todos().size()).append("\n\n");
         markdown.append("## Version hops\n\n");
         if (context.versionHops().isEmpty()) {
@@ -191,6 +201,16 @@ public final class MigrationReportWriter {
             for (var hop : context.versionHops()) {
                 markdown.append("- `").append(hop.from()).append("` → `")
                     .append(hop.to()).append("`\n");
+            }
+            markdown.append('\n');
+        }
+        if (!context.namespaceHops().isEmpty()) {
+            markdown.append("## Namespace hops\n\n");
+            for (var hop : context.namespaceHops()) {
+                markdown.append("- `").append(hop.from().version()).append(" (")
+                    .append(hop.from().namespace()).append(")` → `")
+                    .append(hop.to().version()).append(" (")
+                    .append(hop.to().namespace()).append(")`\n");
             }
             markdown.append('\n');
         }
@@ -241,13 +261,26 @@ public final class MigrationReportWriter {
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("fromVersion", context.fromVersion());
         report.put("toVersion", context.toVersion());
-        report.put("proposedFileChanges", context.proposedChanges().size());
+        report.put("proposedFileChanges", totalChangedFiles(context));
         report.put("versionHops", context.versionHops());
+        report.put("namespaceHops", context.namespaceHops().stream()
+            .map(hop -> Map.of(
+                "fromVersion", hop.from().version().toString(),
+                "fromNamespace", hop.from().namespace().name(),
+                "toVersion", hop.to().version().toString(),
+                "toNamespace", hop.to().namespace().name()))
+            .toList());
         report.put("translations", context.translations());
         report.put("conflicts", context.conflicts());
         report.put("todos", context.todos());
         report.put("results", context.results());
         JSON.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), report);
+    }
+
+    private static int totalChangedFiles(DefaultMigrationContext context) {
+        return context.proposedChanges().size()
+            + context.proposedAssets().size()
+            + context.deletions().size();
     }
 
     private static String markdownCell(String value) {

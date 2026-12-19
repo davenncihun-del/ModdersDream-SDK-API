@@ -2,11 +2,7 @@ package dev.moddersdream.port.rules;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import com.github.javaparser.ast.body.AnnotationDeclaration;
-import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
-import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
-import com.github.javaparser.ast.body.RecordDeclaration;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.MethodReferenceExpr;
 import com.github.javaparser.ast.expr.SimpleName;
@@ -106,7 +102,8 @@ public final class DeclarativeRuleLoader {
     private void apply(String ruleId, RuleDocument rules, MigrationContext context) throws Exception {
         for (Path file : context.javaFiles()) {
             var unit = context.compilationUnit(file);
-            String original = Files.readString(file, StandardCharsets.UTF_8);
+            String original = context.proposedChanges().getOrDefault(file,
+                Files.readString(file, StandardCharsets.UTF_8));
             boolean changed = renameTypes(unit, rules.classRenames);
             for (MethodCallExpr call : unit.findAll(MethodCallExpr.class)) {
                 changed |= rename(call.getName(), rules.methodRenames);
@@ -124,8 +121,8 @@ public final class DeclarativeRuleLoader {
             for (SimpleName name : unit.findAll(SimpleName.class)) {
                 changed |= rename(name, rules.identifierRenames);
             }
-            String updated = LexicalPreservingPrinter.print(unit);
             if (changed) {
+                String updated = LexicalPreservingPrinter.print(unit);
                 context.record(ruleId, file, firstChangedLine(original, updated),
                     "Applied AST-aware declarative source transformations", 0.9);
             }
@@ -135,23 +132,45 @@ public final class DeclarativeRuleLoader {
             if (replacement.from == null || replacement.from.isEmpty()) {
                 continue;
             }
+            Map<Path, Boolean> virtualFiles = new LinkedHashMap<>();
             try (var paths = Files.walk(context.projectRoot())) {
-                for (Path file : paths.filter(Files::isRegularFile)
+                for (Path file : paths.filter(path -> !Files.isSymbolicLink(path))
+                        .filter(Files::isRegularFile)
                         .filter(path -> !path.toString().endsWith(".java"))
                         .filter(path -> !context.excluded(path))
+                        .sorted()
                         .toList()) {
-                    byte[] bytes = Files.readAllBytes(file);
-                    if (containsBinaryData(bytes)) {
-                        continue;
+                    if (!context.deletions().contains(file.toAbsolutePath().normalize())) {
+                        virtualFiles.put(file, Boolean.FALSE);
                     }
-                    String original = context.proposedChanges().getOrDefault(file,
-                        new String(bytes, StandardCharsets.UTF_8));
-                    String updated = replaceResourceToken(original, replacement);
-                    if (!original.equals(updated)) {
+                }
+            }
+            context.proposedAssets().keySet().stream()
+                .filter(path -> !path.toString().endsWith(".java"))
+                .filter(path -> !context.excluded(path))
+                .sorted()
+                .forEach(path -> virtualFiles.put(path, Boolean.TRUE));
+            for (var entry : virtualFiles.entrySet()) {
+                Path file = entry.getKey();
+                boolean fromStagedAssets = entry.getValue();
+                byte[] bytes = fromStagedAssets
+                    ? context.proposedAssets().get(file)
+                    : Files.readAllBytes(file);
+                if (containsBinaryData(bytes)) {
+                    continue;
+                }
+                String original = fromStagedAssets
+                    ? new String(bytes, StandardCharsets.UTF_8)
+                    : context.proposedChanges().getOrDefault(file, new String(bytes, StandardCharsets.UTF_8));
+                String updated = replaceResourceToken(original, replacement);
+                if (!original.equals(updated)) {
+                    if (fromStagedAssets) {
+                        context.proposedAssets().put(file, updated.getBytes(StandardCharsets.UTF_8));
+                    } else {
                         context.proposedChanges().put(file, updated);
-                        context.record(ruleId, file, firstChangedLine(original, updated),
-                            "Applied boundary-aware resource replacement", 0.85);
                     }
+                    context.record(ruleId, file, firstChangedLine(original, updated),
+                        "Applied boundary-aware resource replacement", 0.85);
                 }
             }
         }
@@ -165,8 +184,7 @@ public final class DeclarativeRuleLoader {
         for (ManualFlag flag : rules.manualFlags) {
             for (Path file : context.javaFiles()) {
                 String source = LexicalPreservingPrinter.print(context.compilationUnit(file));
-                int line = matchingLine(source, flag.contains);
-                if (line > 0) {
+                for (int line : matchingLines(source, flag.contains)) {
                     context.flag(file, line, flag.todo, flag.confidence);
                 }
             }
@@ -179,7 +197,10 @@ public final class DeclarativeRuleLoader {
                 }
                 if (Files.isDirectory(source)) {
                     try (var paths = Files.walk(source)) {
-                        for (Path asset : paths.filter(Files::isRegularFile).toList()) {
+                        for (Path asset : paths.filter(Files::isRegularFile).sorted().toList()) {
+                            if (context.deletions().contains(asset.toAbsolutePath().normalize())) {
+                                continue;
+                            }
                             Path target = targetRoot.resolve(source.relativize(asset)).normalize();
                             moveAsset(ruleId, move, context, asset, target);
                         }
@@ -193,29 +214,42 @@ public final class DeclarativeRuleLoader {
 
     private static void moveAsset(String ruleId, AssetMove move, MigrationContext context,
                                  Path source, Path target) throws IOException {
-        if (!target.startsWith(context.projectRoot())) {
+        Path normalizedSource = source.toAbsolutePath().normalize();
+        Path normalizedTarget = target.toAbsolutePath().normalize();
+        if (!normalizedTarget.startsWith(context.projectRoot())) {
             throw new IOException("Asset destination escapes the project: " + target);
         }
-        if (Files.exists(target) && !target.equals(source)
-                && !context.deletions().contains(target.toAbsolutePath().normalize())) {
+        if (!normalizedTarget.equals(normalizedSource)
+                && ((Files.exists(normalizedTarget) && !context.deletions().contains(normalizedTarget))
+                    || context.proposedAssets().containsKey(normalizedTarget))) {
             throw new IOException("Asset migration would overwrite an existing file: " + target);
         }
         if (move.format != null && !"properties-to-json".equals(move.format)
                 && !"json-to-properties".equals(move.format)) {
             throw new IOException("Unsupported asset migration format: " + move.format);
         }
-        byte[] contents = context.proposedChanges().containsKey(source)
-            ? context.proposedChanges().get(source).getBytes(StandardCharsets.UTF_8)
-            : Files.readAllBytes(source);
+        byte[] contents;
+        if (context.proposedAssets().containsKey(normalizedSource)) {
+            contents = context.proposedAssets().get(normalizedSource);
+        } else if (context.proposedChanges().containsKey(normalizedSource)) {
+            contents = context.proposedChanges().get(normalizedSource).getBytes(StandardCharsets.UTF_8);
+        } else {
+            contents = Files.readAllBytes(normalizedSource);
+        }
         if ("properties-to-json".equals(move.format)) {
             contents = propertiesToJson(contents, source);
         } else if ("json-to-properties".equals(move.format)) {
             contents = jsonToProperties(contents, source);
         }
-        if (!target.equals(source)) {
-            context.proposedAssets().put(target, contents);
-            context.delete(source);
-            context.record(ruleId, target, 1, "Move asset from " + source, 0.95);
+        if (!normalizedTarget.equals(normalizedSource)) {
+            context.proposedAssets().put(normalizedTarget, contents);
+            context.proposedAssets().remove(normalizedSource);
+            context.proposedChanges().remove(normalizedSource);
+            context.deletions().remove(normalizedTarget);
+            if (Files.exists(normalizedSource)) {
+                context.delete(normalizedSource);
+            }
+            context.record(ruleId, normalizedTarget, 1, "Move asset from " + source, 0.95);
         }
     }
 
@@ -223,18 +257,6 @@ public final class DeclarativeRuleLoader {
                                        Map<String, String> renames) {
         boolean changed = false;
         for (ClassOrInterfaceType type : unit.findAll(ClassOrInterfaceType.class)) {
-            changed |= rename(type.getName(), renames);
-        }
-        for (ClassOrInterfaceDeclaration type : unit.findAll(ClassOrInterfaceDeclaration.class)) {
-            changed |= rename(type.getName(), renames);
-        }
-        for (EnumDeclaration type : unit.findAll(EnumDeclaration.class)) {
-            changed |= rename(type.getName(), renames);
-        }
-        for (AnnotationDeclaration type : unit.findAll(AnnotationDeclaration.class)) {
-            changed |= rename(type.getName(), renames);
-        }
-        for (RecordDeclaration type : unit.findAll(RecordDeclaration.class)) {
             changed |= rename(type.getName(), renames);
         }
         for (var declaration : unit.getImports()) {
@@ -274,22 +296,35 @@ public final class DeclarativeRuleLoader {
     }
 
     private static List<Path> findAssetSources(MigrationContext context, String from) throws IOException {
+        java.util.Set<Path> matches = new java.util.LinkedHashSet<>();
         if (from.startsWith("**/")) {
             Path suffix = Path.of(from.substring(3));
             try (var paths = Files.walk(context.projectRoot())) {
-                return paths.filter(path -> !path.equals(context.projectRoot()))
+                paths.filter(path -> !path.equals(context.projectRoot()))
+                    .filter(path -> !Files.isSymbolicLink(path))
                     .filter(path -> path.endsWith(suffix))
                     .filter(path -> Files.isDirectory(path) || Files.isRegularFile(path))
                     .filter(path -> !context.excluded(path))
+                    .filter(path -> !context.deletions().contains(path.toAbsolutePath().normalize()))
                     .sorted()
-                    .toList();
+                    .forEach(matches::add);
             }
+            context.proposedAssets().keySet().stream()
+                .filter(path -> path.endsWith(suffix))
+                .filter(path -> !context.excluded(path))
+                .sorted()
+                .forEach(matches::add);
+            return new ArrayList<>(matches);
         }
         Path source = context.projectRoot().resolve(from).normalize();
         if (!source.startsWith(context.projectRoot())) {
             throw new IOException("Asset source escapes the project: " + from);
         }
-        return Files.exists(source) ? List.of(source) : List.of();
+        if (context.proposedAssets().containsKey(source)
+                || (Files.exists(source) && !context.deletions().contains(source))) {
+            return List.of(source);
+        }
+        return List.of();
     }
 
     private static Path assetTarget(MigrationContext context, AssetMove move, Path source)
@@ -320,19 +355,69 @@ public final class DeclarativeRuleLoader {
         String text = new String(contents, StandardCharsets.UTF_8);
         String[] lines = text.split("\\R", -1);
         for (int index = 0; index < lines.length; index++) {
-            String line = lines[index].trim();
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith("!")) {
+            String raw = lines[index];
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("!")) {
                 continue;
             }
-            int separator = line.indexOf('=');
+            int separator = findUnescapedSeparator(raw);
             if (separator <= 0) {
                 throw new IOException("Cannot safely convert malformed language entry at "
                     + source + ":" + (index + 1));
             }
-            entries.put(line.substring(0, separator).trim(), line.substring(separator + 1).trim());
+            String key = unescapeProperty(raw.substring(0, separator).trim());
+            String value = unescapeProperty(raw.substring(separator + 1));
+            entries.put(key, value);
         }
         return (JSON.writerWithDefaultPrettyPrinter().writeValueAsString(entries) + "\n")
             .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static int findUnescapedSeparator(String line) {
+        boolean escaped = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (escaped) {
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '=') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String unescapeProperty(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\' && i + 1 < value.length()) {
+                char next = value.charAt(++i);
+                switch (next) {
+                    case 'n' -> out.append('\n');
+                    case 'r' -> out.append('\r');
+                    case 't' -> out.append('\t');
+                    case 'u' -> {
+                        if (i + 4 < value.length()) {
+                            String hex = value.substring(i + 1, i + 5);
+                            try {
+                                out.append((char) Integer.parseInt(hex, 16));
+                                i += 4;
+                            } catch (NumberFormatException e) {
+                                out.append('u');
+                            }
+                        } else {
+                            out.append('u');
+                        }
+                    }
+                    default -> out.append(next);
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private static byte[] jsonToProperties(byte[] contents, Path source) throws IOException {
@@ -348,13 +433,13 @@ public final class DeclarativeRuleLoader {
                 throw new IOException("Cannot safely convert non-string language value at "
                     + source + ": " + entry.getKey());
             }
-            properties.append(escapeProperty(entry.getKey())).append('=')
-                .append(escapeProperty(entry.getValue().asText())).append('\n');
+            properties.append(escapePropertyKey(entry.getKey())).append('=')
+                .append(escapePropertyValue(entry.getValue().asText())).append('\n');
         }
         return properties.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String escapeProperty(String value) {
+    private static String escapePropertyKey(String value) {
         StringBuilder escaped = new StringBuilder(value.length());
         for (int index = 0; index < value.length(); index++) {
             char character = value.charAt(index);
@@ -374,6 +459,21 @@ public final class DeclarativeRuleLoader {
         return escaped.toString();
     }
 
+    private static String escapePropertyValue(String value) {
+        StringBuilder escaped = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            switch (character) {
+                case '\\' -> escaped.append("\\\\");
+                case '\t' -> escaped.append("\\t");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                default -> escaped.append(character);
+            }
+        }
+        return escaped.toString();
+    }
+
     private static <K, V> Map<V, K> reverseUnique(Map<K, V> source) {
         Map<V, Integer> counts = new HashMap<>();
         source.values().forEach(value -> counts.merge(value, 1, Integer::sum));
@@ -386,16 +486,17 @@ public final class DeclarativeRuleLoader {
         return reversed;
     }
 
-    private static int matchingLine(String source, String contains) {
+    private static List<Integer> matchingLines(String source, String contains) {
+        List<Integer> matches = new ArrayList<>();
         String[] lines = source.split("\\R", -1);
         for (int i = 0; i < lines.length; i++) {
             if (!lines[i].stripLeading().startsWith("// TODO(ModdersDream):")
                     && !lines[i].stripLeading().startsWith("// TODO [ModdersDream]:")
                     && lines[i].contains(contains)) {
-                return i + 1;
+                matches.add(i + 1);
             }
         }
-        return -1;
+        return matches;
     }
 
     private static boolean containsBinaryData(byte[] bytes) {

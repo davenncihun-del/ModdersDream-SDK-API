@@ -1,13 +1,18 @@
 package dev.moddersdream.port.template;
 
-import com.github.javaparser.ast.expr.MethodCallExpr;
-import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
+import com.github.javaparser.ast.Node;
+import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
+import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.Parameter;
 import com.github.javaparser.ast.body.VariableDeclarator;
+import com.github.javaparser.ast.expr.Expression;
+import com.github.javaparser.ast.expr.MethodCallExpr;
+import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
 import dev.moddersdream.port.api.MigrationContext;
 import dev.moddersdream.port.api.PortRule;
 import dev.moddersdream.port.api.PortingRule;
 
+import java.util.Optional;
 import java.util.Set;
 
 @PortRule(from = "1.20.4", to = "1.20.5", id = "nbt-to-data-components",
@@ -15,6 +20,8 @@ import java.util.Set;
 public final class NbtToDataComponentRule implements PortingRule {
     private static final Set<String> NBT_METHODS = Set.of(
         "getTag", "getOrCreateTag", "hasTag", "setTag");
+    private static final Set<String> ITEM_STACK_FACTORY_METHODS = Set.of(
+        "getMainHandItem", "getOffhandItem", "getItemInHand", "getItemStack");
     private static final String TODO_PREFIX =
         "Migrate ItemStack NBT calls to DataComponents.CUSTOM_DATA; ";
 
@@ -50,20 +57,64 @@ public final class NbtToDataComponentRule implements PortingRule {
         if (call.getScope().isEmpty()) {
             return false;
         }
-        String receiver = call.getScope().orElseThrow().toString();
-        if (receiver.endsWith("ItemStack") || receiver.equals("stack")
-                || receiver.equals("itemStack") || receiver.endsWith(".stack")
-                || receiver.endsWith(".itemStack")) {
-            return true;
+        Expression scope = call.getScope().orElseThrow();
+        if (scope instanceof MethodCallExpr chained) {
+            return ITEM_STACK_FACTORY_METHODS.contains(chained.getNameAsString());
         }
+        String receiver = scope.toString();
         String variableName = receiver.substring(receiver.lastIndexOf('.') + 1);
-        return call.findCompilationUnit().map(unit ->
-            unit.findAll(VariableDeclarator.class).stream()
-                .anyMatch(variable -> variable.getNameAsString().equals(variableName)
-                    && variable.getType().asString().endsWith("ItemStack"))
-                || unit.findAll(Parameter.class).stream()
-                .anyMatch(parameter -> parameter.getNameAsString().equals(variableName)
-                    && parameter.getType().asString().endsWith("ItemStack")))
-            .orElse(false);
+        Optional<String> declaredType = declaredVariableType(call, variableName);
+        if (declaredType.isPresent()) {
+            return stripTypeArgs(declaredType.get()).endsWith("ItemStack");
+        }
+        return receiver.endsWith("ItemStack") || receiver.equals("stack")
+            || receiver.equals("itemStack") || receiver.endsWith(".stack")
+            || receiver.endsWith(".itemStack");
+    }
+
+    private static Optional<String> declaredVariableType(MethodCallExpr call, String variableName) {
+        Optional<MethodDeclaration> enclosingMethod = findAncestor(call, MethodDeclaration.class);
+        if (enclosingMethod.isPresent()) {
+            MethodDeclaration method = enclosingMethod.get();
+            for (Parameter parameter : method.getParameters()) {
+                if (parameter.getNameAsString().equals(variableName)) {
+                    return Optional.of(parameter.getType().asString());
+                }
+            }
+            for (VariableDeclarator variable : method.findAll(VariableDeclarator.class)) {
+                if (variable.getNameAsString().equals(variableName)) {
+                    return Optional.of(variable.getType().asString());
+                }
+            }
+        }
+        Optional<ClassOrInterfaceDeclaration> enclosingClass =
+            findAncestor(call, ClassOrInterfaceDeclaration.class);
+        if (enclosingClass.isPresent()) {
+            ClassOrInterfaceDeclaration owner = enclosingClass.get();
+            for (VariableDeclarator field : owner.findAll(VariableDeclarator.class)) {
+                if (field.getNameAsString().equals(variableName)
+                        && findAncestor(field, MethodDeclaration.class).isEmpty()) {
+                    return Optional.of(field.getType().asString());
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static <T extends Node> Optional<T> findAncestor(Node node, Class<T> type) {
+        Optional<Node> current = node.getParentNode();
+        while (current.isPresent()) {
+            Node candidate = current.get();
+            if (type.isInstance(candidate)) {
+                return Optional.of(type.cast(candidate));
+            }
+            current = candidate.getParentNode();
+        }
+        return Optional.empty();
+    }
+
+    private static String stripTypeArgs(String type) {
+        int generic = type.indexOf('<');
+        return generic >= 0 ? type.substring(0, generic) : type;
     }
 }
